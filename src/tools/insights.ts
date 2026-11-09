@@ -5,7 +5,8 @@ import { AdsClient } from "../services/ads-client.js";
 const insightParams = {
   fields: z.string().optional().default("impressions,clicks,spend,reach,frequency,cpc,cpm,ctr,actions,cost_per_action_type").describe("Comma-separated insight fields"),
   breakdowns: z.string().optional().describe("Breakdown dimensions: age,gender,country,region,placement,device_platform"),
-  date_preset: z.string().optional().describe("Date preset: TODAY,YESTERDAY,LAST_7D,LAST_14D,LAST_30D,THIS_MONTH,LAST_MONTH,THIS_QUARTER,LAST_QUARTER,THIS_YEAR,LAST_YEAR"),
+  // Dice fix: Meta only accepts lowercase presets, so an uppercase one is lowercased rather than refused.
+  date_preset: z.string().optional().transform((v) => v?.toLowerCase()).describe("Date preset: today,yesterday,last_7d,last_14d,last_30d,this_month,last_month,this_quarter,last_quarter,this_year,last_year"),
   time_range: z.string().optional().describe("JSON string {since,until} in YYYY-MM-DD format"),
   time_increment: z.string().optional().describe("Time granularity: all_days, 1, 7, monthly"),
   filtering: z.string().optional().describe("JSON string for filtering"),
