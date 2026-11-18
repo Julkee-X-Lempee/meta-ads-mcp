@@ -7,13 +7,19 @@ import { AdsClient } from "./ads-client.js";
 // Meta Marketing API, "Currencies": these have no minor unit (offset 1).
 export const NO_MINOR_UNIT = new Set(["CLP", "COP", "CRC", "HUF", "ISK", "IDR", "JPY", "KRW", "PYG", "TWD", "VND"]);
 
-const MONEY_FIELDS = new Set([
+const MONEY_FIELDS = [
   "daily_budget", "lifetime_budget", "budget_remaining", "spend_cap", "bid_amount",
   "amount_spent", "balance", "daily_min_spend_target", "daily_spend_cap",
-  "lifetime_min_spend_target", "lifetime_spend_cap",
-]);
+  "lifetime_min_spend_target", "lifetime_spend_cap", "min_daily_budget", "min_campaign_group_spend_cap",
+];
+const MONEY_FIELD_SET = new Set(MONEY_FIELDS);
+const HAS_MONEY_FIELD = new RegExp(`"(${MONEY_FIELDS.join("|")})"\\s*:\\s*"?-?\\d`);
 
 const currencies = new Map<string, string>();
+
+function factorFor(currency: string): number {
+  return NO_MINOR_UNIT.has(currency) ? 1 : 100;
+}
 
 async function accountCurrency(client: AdsClient): Promise<string | null> {
   let id: string;
@@ -31,17 +37,21 @@ async function accountCurrency(client: AdsClient): Promise<string | null> {
   return currencies.get(id)!;
 }
 
-/** Converts the money fields anywhere in value, in place; true if there were any. */
+/** Converts the money fields anywhere in value, in place; true if there were any. A row with its
+ * own currency (an ad account in a list of accounts) is converted in that currency. */
 function convert(value: unknown, factor: number): boolean {
   let found = false;
   if (Array.isArray(value)) {
     for (const item of value) found = convert(item, factor) || found;
   } else if (value && typeof value === "object") {
     const row = value as Record<string, unknown>;
+    if (typeof row.currency === "string" && row.currency) factor = factorFor(row.currency);
     for (const [key, field] of Object.entries(row)) {
-      // Meta sends these as digit strings; anything else (already a number, "") is left alone
-      if (MONEY_FIELDS.has(key) && typeof field === "string" && /^-?\d+$/.test(field)) {
-        row[key] = Number(field) / factor;
+      // Meta sends most of these as digit strings, bid_amount and min_daily_budget as integers
+      const raw = typeof field === "string" && /^-?\d+$/.test(field) ? Number(field)
+        : typeof field === "number" && Number.isInteger(field) ? field : null;
+      if (MONEY_FIELD_SET.has(key) && raw !== null) {
+        row[key] = raw / factor;
         found = true;
       } else {
         found = convert(field, factor) || found;
@@ -52,14 +62,22 @@ function convert(value: unknown, factor: number): boolean {
 }
 
 // Write tools whose money inputs are given in the account currency, matching what the reads
-// show. budget_value (budget schedules) can be a multiplier and stays in minor units.
+// show. budget_value (budget schedules) can be a multiplier and stays in minor units; an ad
+// account's spend_cap is written in the currency already (Meta: "basic unit of the currency").
 const MONEY_INPUTS: Record<string, string[]> = {
   create_campaign: ["daily_budget", "lifetime_budget"],
   update_campaign: ["daily_budget", "lifetime_budget"],
-  create_adset: ["daily_budget", "lifetime_budget", "bid_amount"],
+  create_adset: ["daily_budget", "lifetime_budget"],
   update_adset: ["daily_budget", "lifetime_budget", "bid_amount"],
-  update_ad_account: ["spend_cap"],
 };
+
+/** An amount like "45.50", "45,50" or "1000"; "1,000" or "1 000,50" is refused, not guessed. */
+function parseAmount(value: unknown): number {
+  const text = String(value).trim();
+  if (/^-?\d+(\.\d+)?$/.test(text)) return Number(text);
+  if (/^-?\d+,\d{1,2}$/.test(text)) return Number(text.replace(",", "."));
+  return NaN;
+}
 
 /** The tool's arguments with their money inputs turned into Meta's minor units. */
 export async function minorUnitArgs(client: AdsClient, tool: string, args: unknown): Promise<unknown> {
@@ -69,31 +87,32 @@ export async function minorUnitArgs(client: AdsClient, tool: string, args: unkno
   if (!present.length) return args;
   const currency = await accountCurrency(client);
   if (!currency) throw new Error("Could not read the ad account's currency to convert the amounts.");
-  const factor = NO_MINOR_UNIT.has(currency) ? 1 : 100;
   const out = { ...(args as Record<string, unknown>) };
   for (const f of present) {
-    const amount = Number(String(out[f]).replace(",", "."));
-    if (!Number.isFinite(amount)) throw new Error(`${f} must be an amount in ${currency}, e.g. 45.50.`);
-    out[f] = String(Math.round(amount * factor));
+    const amount = parseAmount(out[f]);
+    if (!Number.isFinite(amount)) throw new Error(`${f} must be a plain amount in ${currency}, e.g. 45.50 (no thousands separators).`);
+    out[f] = String(Math.round(amount * factorFor(currency)));
   }
   return out;
 }
 
-/** A read tool's JSON text with its money fields in the account currency and a note saying so. */
+/** JSON text with its money fields in the account currency and a note saying so. If the currency
+ * can't be read, the amounts stay as they are and the note says they are minor units. */
 export async function readableMoney(client: AdsClient, text: string): Promise<string> {
-  if (!/"(daily_budget|lifetime_budget|budget_remaining|spend_cap|bid_amount|amount_spent|balance|daily_min_spend_target|daily_spend_cap|lifetime_min_spend_target|lifetime_spend_cap)"\s*:\s*"/.test(text)) {
-    return text;
-  }
+  if (!HAS_MONEY_FIELD.test(text)) return text;
   let data: unknown;
   try {
     data = JSON.parse(text);
   } catch {
     return text;
   }
+  if (!data || typeof data !== "object" || Array.isArray(data)) return text;
   const currency = await accountCurrency(client).catch(() => null);
-  if (!currency) return text;
-  if (!convert(data, NO_MINOR_UNIT.has(currency) ? 1 : 100)) return text;
-  const note = `Budgets, bids, spend caps, amount_spent and balance are in ${currency} (converted from Meta's minor units).`;
-  const out = data && typeof data === "object" && !Array.isArray(data) ? { _money: note, ...(data as object) } : data;
-  return JSON.stringify(out, null, 2);
+  if (!currency) {
+    const note = "Budgets, bids, spend caps, amount_spent and balance are in Meta's minor units (cents: 70000 = 700.00).";
+    return JSON.stringify({ _money: note, ...(data as object) }, null, 2);
+  }
+  if (!convert(data, factorFor(currency))) return text;
+  const note = `Budgets, bids, spend caps, amount_spent and balance are in the account currency (${currency}), converted from Meta's minor units.`;
+  return JSON.stringify({ _money: note, ...(data as object) }, null, 2);
 }

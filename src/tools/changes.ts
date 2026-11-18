@@ -44,6 +44,15 @@ function checkChange(before: number, after: number, what: string, guardrails = t
     if (!guardrails) return null;
     throw new Refused(`Refused: the current ${what} is not set, so the change can't be limited. Change it in Meta Ads Manager directly.`);
   }
+  // Even without guardrails: a 20x jump either way is almost always a unit mix-up (cents read as
+  // the currency), not a decision. Amounts here are in the account currency.
+  const ratio = Math.max(after / before, before / after);
+  if (ratio >= 20) {
+    throw new Refused(
+      `Refused: ${what} ${before} -> ${after} is a ${ratio.toFixed(0)}x change, which looks like a unit error. ` +
+      `Amounts are in the account currency, not cents (70000 cents = 700.00). Change it in Meta Ads Manager directly if it is really meant.`
+    );
+  }
   const pct = ((after - before) / before) * 100;
   // rounded: 30.00 -> 39.00 is +30 % exactly, not 30.0000000000004 %
   if (guardrails && Math.round(Math.abs(pct) * 1e6) / 1e6 > maxChangePct()) {

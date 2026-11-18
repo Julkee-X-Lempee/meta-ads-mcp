@@ -48,18 +48,17 @@ export function registerAccountTools(server: McpServer, client: AdsClient): void
   // ─── update_ad_account ────────────────────────────────────────
   server.tool(
     "update_ad_account",
-    "Update the configured ad account settings. Only provided fields will be modified.",
+    "Update the configured ad account settings. Only provided fields will be modified. " +
+      "The account spend cap is not set here (a wrong unit would pause every campaign); set it in Meta Ads Manager.",
     {
       name: z.string().optional().describe("New account name"),
       timezone_name: z.string().optional().describe("New timezone (e.g. 'America/New_York')"),
-      spend_cap: z.string().optional().describe("Account spend cap in the account currency, e.g. '1000.00'"),
     },
-    async ({ name, timezone_name, spend_cap }) => {
+    async ({ name, timezone_name }) => {
       try {
         const params: Record<string, unknown> = {};
         if (name) params.name = name;
         if (timezone_name) params.timezone_name = timezone_name;
-        if (spend_cap) params.spend_cap = spend_cap;
         const { data, rateLimit } = await client.post(`${client.accountPath}`, params);
         return { content: [{ type: "text" as const, text: JSON.stringify({ ...data as object, _rateLimit: rateLimit }, null, 2) }] };
       } catch (error) {

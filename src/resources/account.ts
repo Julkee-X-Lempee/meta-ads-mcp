@@ -1,5 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { AdsClient } from "../services/ads-client.js";
+import { readableMoney } from "../services/money.js";
 
 export function registerResources(server: McpServer, client: AdsClient) {
   server.resource(
@@ -18,7 +19,7 @@ export function registerResources(server: McpServer, client: AdsClient) {
           {
             uri: "ads://account",
             mimeType: "application/json",
-            text: JSON.stringify(data, null, 2),
+            text: await readableMoney(client, JSON.stringify(data, null, 2)),
           },
         ],
       };
@@ -43,7 +44,7 @@ export function registerResources(server: McpServer, client: AdsClient) {
           {
             uri: "ads://campaigns-overview",
             mimeType: "application/json",
-            text: JSON.stringify(data, null, 2),
+            text: await readableMoney(client, JSON.stringify(data, null, 2)),
           },
         ],
       };
@@ -67,7 +68,7 @@ export function registerResources(server: McpServer, client: AdsClient) {
           {
             uri: "ads://spending-today",
             mimeType: "application/json",
-            text: JSON.stringify(data, null, 2),
+            text: await readableMoney(client, JSON.stringify(data, null, 2)),
           },
         ],
       };
