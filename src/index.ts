@@ -37,6 +37,7 @@ import { registerBusinessTools } from "./tools/business.js";
 import { registerAuthTools } from "./tools/auth.js";
 import { registerAdLibraryTools } from "./tools/ad_library.js";
 import { registerChangeTools } from "./tools/changes.js";
+import { minorUnitArgs, readableMoney } from "./services/money.js";
 
 // --- Resources & Prompts ---
 import { registerResources } from "./resources/account.js";
@@ -48,7 +49,35 @@ const { version } = require("../package.json");
 const config = loadConfig();
 const client = new AdsClient(config);
 
+// Tools answer with Meta's money fields in the account currency, not minor units, and the
+// create/update tools take amounts in it (services/money.ts). The changes_* tools already do.
+function withReadableMoney(s: McpServer) {
+  const register = s.tool.bind(s) as (...args: any[]) => any;
+  (s as any).tool = (...args: any[]) => {
+    const name = String(args[0]);
+    const handler = args[args.length - 1];
+    if (!name.startsWith("changes_") && typeof handler === "function") {
+      args[args.length - 1] = async (toolArgs: any, ...rest: any[]) => {
+        let converted: unknown;
+        try {
+          converted = await minorUnitArgs(client, name, toolArgs);
+        } catch (e) {
+          return { content: [{ type: "text" as const, text: `Error: ${e instanceof Error ? e.message : String(e)}` }], isError: true };
+        }
+        const result = await handler(converted, ...rest);
+        if (result?.isError || !Array.isArray(result?.content)) return result;
+        const content = await Promise.all(result.content.map(async (c: any) =>
+          c?.type === "text" && typeof c.text === "string" ? { ...c, text: await readableMoney(client, c.text) } : c));
+        return { ...result, content };
+      };
+    }
+    return register(...args);
+  };
+}
+
 function registerAllTools(s: McpServer) {
+  withReadableMoney(s);
+
   // --- Campaign Management ---
   registerCampaignTools(s, client);
   registerAdsetTools(s, client);

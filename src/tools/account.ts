@@ -52,7 +52,7 @@ export function registerAccountTools(server: McpServer, client: AdsClient): void
     {
       name: z.string().optional().describe("New account name"),
       timezone_name: z.string().optional().describe("New timezone (e.g. 'America/New_York')"),
-      spend_cap: z.string().optional().describe("Account spend cap in currency cents (e.g. '100000' = $1000.00)"),
+      spend_cap: z.string().optional().describe("Account spend cap in the account currency, e.g. '1000.00'"),
     },
     async ({ name, timezone_name, spend_cap }) => {
       try {

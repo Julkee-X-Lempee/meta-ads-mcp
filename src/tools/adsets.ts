@@ -57,8 +57,8 @@ export function registerAdsetTools(server: McpServer, client: AdsClient): void {
     {
       name: z.string().describe("Ad set name"),
       campaign_id: z.string().describe("Parent campaign ID"),
-      daily_budget: z.string().optional().describe("Daily budget in currency cents (e.g. '5000' = $50.00)"),
-      lifetime_budget: z.string().optional().describe("Lifetime budget in currency cents"),
+      daily_budget: z.string().optional().describe("Daily budget in the account currency, e.g. '50.00'"),
+      lifetime_budget: z.string().optional().describe("Lifetime budget in the account currency"),
       optimization_goal: z.string().describe("Optimization goal: IMPRESSIONS, REACH, LINK_CLICKS, LANDING_PAGE_VIEWS, OFFSITE_CONVERSIONS, APP_INSTALLS, LEAD_GENERATION, VALUE, THRUPLAY, ENGAGED_USERS"),
       billing_event: z.string().describe("Billing event: IMPRESSIONS, LINK_CLICKS, APP_INSTALLS, THRUPLAY"),
       bid_strategy: z.string().optional().describe("Bid strategy: LOWEST_COST_WITHOUT_CAP, LOWEST_COST_WITH_BID_CAP, COST_CAP, LOWEST_COST_WITH_MIN_ROAS"),
@@ -98,12 +98,12 @@ export function registerAdsetTools(server: McpServer, client: AdsClient): void {
       adset_id: z.string().describe("Ad set ID to update"),
       name: z.string().optional().describe("New ad set name"),
       status: z.string().optional().describe("New status: ACTIVE, PAUSED, DELETED, ARCHIVED"),
-      daily_budget: z.string().optional().describe("New daily budget in currency cents"),
-      lifetime_budget: z.string().optional().describe("New lifetime budget in currency cents"),
+      daily_budget: z.string().optional().describe("New daily budget in the account currency, e.g. '45.50'"),
+      lifetime_budget: z.string().optional().describe("New lifetime budget in the account currency"),
       targeting: z.string().optional().describe("New targeting spec as JSON string"),
       start_time: z.string().optional().describe("New start time (ISO 8601)"),
       end_time: z.string().optional().describe("New end time (ISO 8601)"),
-      bid_amount: z.string().optional().describe("New bid amount in currency cents"),
+      bid_amount: z.string().optional().describe("New bid amount in the account currency"),
     },
     async ({ adset_id, name, status, daily_budget, lifetime_budget, targeting, start_time, end_time, bid_amount }) => {
       try {
