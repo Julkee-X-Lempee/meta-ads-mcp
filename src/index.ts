@@ -170,9 +170,14 @@ async function main() {
 
     app.get("/sse", async (req, res) => {
       const adAccountId = req.headers["x-meta-ad-account-id"] as string;
+      // A client's own Meta connection (Dice's Connect with Meta): this session uses that token, not ours.
+      const accessToken = req.headers["x-meta-access-token"] as string;
       const store = new Map<string, string>();
       if (adAccountId) {
         store.set("adAccountId", adAccountId);
+      }
+      if (accessToken) {
+        store.set("accessToken", accessToken);
       }
 
       const transport = new SSEServerTransport("/messages", res);
@@ -183,6 +188,9 @@ async function main() {
       if (adAccountId) {
         transportStore.set("adAccountId", adAccountId);
         transportStore.set("pinnedAdAccountId", adAccountId.replace(/^act_/, ""));
+      }
+      if (accessToken) {
+        transportStore.set("accessToken", accessToken);
       }
       (transport as any)._store = transportStore;
 

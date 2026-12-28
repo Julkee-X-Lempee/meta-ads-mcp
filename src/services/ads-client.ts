@@ -113,12 +113,18 @@ export class AdsClient {
     return parts.join(" | ");
   }
 
+  /** The session's own token (a client's own Meta connection, X-Meta-Access-Token header, Dice 2026-12-28)
+   *  or the server's META_ADS_ACCESS_TOKEN (Dice's system user). */
+  private token(): string {
+    return requestStorage.getStore()?.get("accessToken") || this.config.accessToken;
+  }
+
   private async request(
     method: string,
     path: string,
     params?: Record<string, unknown>
   ): Promise<ClientResponse> {
-    if (!this.config.accessToken) {
+    if (!this.token()) {
       throw new Error(
         "META_ADS_ACCESS_TOKEN is not configured. Set it as an environment variable."
       );
@@ -129,7 +135,7 @@ export class AdsClient {
 
     if (method === "GET" || method === "DELETE") {
       const qs = new URLSearchParams();
-      qs.set("access_token", this.config.accessToken);
+      qs.set("access_token", this.token());
       if (params) {
         for (const [k, v] of Object.entries(params)) {
           if (v !== undefined && v !== null && v !== "") {
@@ -140,7 +146,7 @@ export class AdsClient {
       url += `?${qs.toString()}`;
     } else {
       const body: Record<string, unknown> = {
-        access_token: this.config.accessToken,
+        access_token: this.token(),
         ...params,
       };
       init.headers = { "Content-Type": "application/json" };
